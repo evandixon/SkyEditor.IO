@@ -7,10 +7,13 @@ namespace SkyEditor.IO.Binary.Internal
 {
     internal class StreamBinaryDataAccessor : IVariableLengthBinaryDataAccessor, IReadOnlyBinarySequentialDataAccessor, IDisposable
     {
-        public StreamBinaryDataAccessor(Stream stream)
+        public StreamBinaryDataAccessor(Stream stream, bool ownsStream = true)
         {
             this.SourceStream = stream ?? throw new ArgumentNullException(nameof(stream));
+            this._ownsStream = ownsStream;
         }
+
+        private readonly bool _ownsStream;
 
         /// <summary>
         /// The underlying data store which the current <see cref="IO.IVariableLengthBinaryDataAccessor"/> interacts with
@@ -410,7 +413,10 @@ namespace SkyEditor.IO.Binary.Internal
 
         public void Dispose()
         {
-            SourceStream.Dispose();
+            if (_ownsStream)
+            {
+                SourceStream.Dispose();
+            }
             StreamSemaphore.Dispose();
         }
     }
