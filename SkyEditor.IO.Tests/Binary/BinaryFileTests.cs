@@ -38,13 +38,13 @@ namespace SkyEditor.IO.Tests.Binary
         }
 
         [Fact]
-        public void StreamConstructor_OwnsStreamByDefault()
+        public void StreamConstructor_DoesntOwnStreamByDefault()
         {
             var stream = new TrackingMemoryStream(new byte[] { 1, 2, 3 });
             var file = new BinaryFile(stream);
             file.Dispose();
 
-            Assert.True(stream.IsDisposed);
+            Assert.False(stream.IsDisposed);
         }
 
         [Fact]
