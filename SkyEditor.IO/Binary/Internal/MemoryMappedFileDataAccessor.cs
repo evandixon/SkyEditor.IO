@@ -7,7 +7,7 @@ namespace SkyEditor.IO.Binary.Internal
 {
     internal class MemoryMappedFileDataAccessor : IBinaryDataAccessor, IDisposable
     {
-        public MemoryMappedFileDataAccessor(MemoryMappedFile memoryMappedFile, long maxLength, bool ownsMemoryMappedFile = true)
+        public MemoryMappedFileDataAccessor(MemoryMappedFile memoryMappedFile, long maxLength, bool ownsMemoryMappedFile = false)
         {
             Length = maxLength;
             _file = memoryMappedFile ?? throw new ArgumentNullException(nameof(memoryMappedFile));

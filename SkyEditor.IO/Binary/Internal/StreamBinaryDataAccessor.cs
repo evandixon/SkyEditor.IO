@@ -7,7 +7,7 @@ namespace SkyEditor.IO.Binary.Internal
 {
     internal class StreamBinaryDataAccessor : IVariableLengthBinaryDataAccessor, IReadOnlyBinarySequentialDataAccessor, IDisposable
     {
-        public StreamBinaryDataAccessor(Stream stream, bool ownsStream = true)
+        public StreamBinaryDataAccessor(Stream stream, bool ownsStream = false)
         {
             this.SourceStream = stream ?? throw new ArgumentNullException(nameof(stream));
             this._ownsStream = ownsStream;
