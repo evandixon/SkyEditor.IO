@@ -31,13 +31,23 @@ namespace SkyEditor.IO.Binary
         }
 
         public BinaryFile(MemoryMappedFile memoryMappedFile, int fileLength)
+            : this(memoryMappedFile, fileLength, ownsMemoryMappedFile: false)
         {
-            Accessor = new MemoryMappedFileDataAccessor(memoryMappedFile, fileLength);
+        }
+
+        public BinaryFile(MemoryMappedFile memoryMappedFile, int fileLength, bool ownsMemoryMappedFile)
+        {
+            Accessor = new MemoryMappedFileDataAccessor(memoryMappedFile, fileLength, ownsMemoryMappedFile);
         }
 
         public BinaryFile(Stream stream)
+            : this(stream, ownsStream: false)
         {
-            Accessor = new StreamBinaryDataAccessor(stream);
+        }
+
+        public BinaryFile(Stream stream, bool ownsStream)
+        {
+            Accessor = new StreamBinaryDataAccessor(stream, ownsStream);
         }
 
         private static IBinaryDataAccessor OpenAutodetectFormat(string filename, IFileSystem fileSystem)
@@ -156,7 +166,7 @@ namespace SkyEditor.IO.Binary
 
         private IBinaryDataAccessor Accessor { get; set; }
 
-        public string? Filename { get; protected set; }
+        public string? Filename { get; set; }
 
         /// <summary>
         /// The underlying file system from which data is retrieved.
