@@ -52,6 +52,8 @@ jobs:
   publish-nuget:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # enable GitHub OIDC token issuance for this job
 
     # Only run for main branch
     if: github.ref == 'refs/heads/master'
