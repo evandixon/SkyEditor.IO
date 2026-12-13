@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
-VisualStudioVersion = 18.13.12503.80 stable
+VisualStudioVersion = 18.13.12503.80
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SkyEditor.IO", "SkyEditor.IO\SkyEditor.IO.csproj", "{BD0B8F5F-6149-4B0A-BB17-BD2BF1505F64}"
 EndProject
