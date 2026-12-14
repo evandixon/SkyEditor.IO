@@ -412,71 +412,263 @@ namespace SkyEditor.IO.Binary
         /// <summary>
         /// Reads a null-terminated UTF-16 string
         /// </summary>
-        /// <param name="offset">Offset of the string</param>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
         /// <returns>The UTF-16 string</returns>
         public static string ReadNullTerminatedUnicodeString(this IReadOnlyBinaryDataAccessor accessor, long index)
         {
-            int length = 0;
-            while (accessor.ReadByte(index + length * 2) != 0 || accessor.ReadByte(index + length * 2 + 1) != 0)
+            return accessor.ReadNullTerminatedString(index, Encoding.Unicode);
+        }
+
+        /// <summary>
+        /// Reads a null-terminated UTF-16 string up to the given maximum length in characters
+        /// </summary>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
+        /// <param name="maxLength">Maximum length in characters to read</param>
+        /// <returns>The UTF-16 string</returns>
+        public static string ReadNullTerminatedUnicodeString(this IReadOnlyBinaryDataAccessor accessor, long index, int maxLength)
+        {
+            if (maxLength < 0)
             {
-                length += 1;
+                throw new ArgumentOutOfRangeException(nameof(maxLength));
             }
-            return accessor.ReadUnicodeString(index, length);
+
+            return accessor.ReadNullTerminatedString(index, maxLength * 2, Encoding.Unicode);
         }
 
         /// <summary>
         /// Reads a null-terminated UTF-16 string
         /// </summary>
-        /// <param name="offset">Offset of the string</param>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
         /// <returns>The UTF-16 string</returns>
-        public static async Task<string> ReadNullTerminatedUnicodeStringAsync(this IReadOnlyBinaryDataAccessor accessor, long index)
+        public static Task<string> ReadNullTerminatedUnicodeStringAsync(this IReadOnlyBinaryDataAccessor accessor, long index)
         {
-            int length = 0;
-            while (await accessor.ReadByteAsync(index + length * 2) != 0 || await accessor.ReadByteAsync(index + length * 2 + 1) != 0)
+            return accessor.ReadNullTerminatedStringAsync(index, Encoding.Unicode);
+        }
+
+        /// <summary>
+        /// Reads a null-terminated UTF-16 string up to the given maximum length in characters
+        /// </summary>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
+        /// <param name="maxLength">Maximum length in characters to read</param>
+        /// <returns>The UTF-16 string</returns>
+        public static Task<string> ReadNullTerminatedUnicodeStringAsync(this IReadOnlyBinaryDataAccessor accessor, long index, int maxLength)
+        {
+            if (maxLength < 0)
             {
-                length += 1;
+                throw new ArgumentOutOfRangeException(nameof(maxLength));
             }
-            return await accessor.ReadUnicodeStringAsync(index, length);
+
+            return accessor.ReadNullTerminatedStringAsync(index, maxLength * 2, Encoding.Unicode);
         }
 
         /// <summary>
         /// Reads a null-terminated string using the given encoding
         /// </summary>
-        /// <param name="offset">Offset of the string</param>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
+        /// <param name="e">Encoding of the string</param>
         /// <returns>The string at the given location</returns>
         public static string ReadNullTerminatedString(this IReadOnlyBinaryDataAccessor accessor, long index, Encoding e)
         {
-            // The null character we're looking for
-            var nullCharSequence = e.GetBytes("\0");
+            var nullCharSize = e.GetByteCount("\0");
+            const int chunkSize = 256;
+            long offset = index;
+            int totalByteLength = 0;
 
-            // Find the length of the string as determined by the location of the null-char sequence
-            int length = 0;
-            while (!accessor.ReadArray(index + length * nullCharSequence.Length, nullCharSequence.Length).All(x => x == 0))
+            while (offset < accessor.Length)
             {
-                length += 1;
+                int bytesToRead = (int)Math.Min(chunkSize, accessor.Length - offset);
+                if (nullCharSize > 1 && bytesToRead >= nullCharSize)
+                {
+                    bytesToRead -= bytesToRead % nullCharSize;
+                }
+
+                var span = accessor.ReadSpan(offset, bytesToRead);
+                int nullIndex = FindNullTerminatorByteLength(span, nullCharSize);
+                if (nullIndex >= 0)
+                {
+#if !NETSTANDARD2_0
+                    if (offset == index)
+                    {
+                        return e.GetString(span.Slice(0, nullIndex));
+                    }
+#endif
+
+                    totalByteLength += nullIndex;
+                    return accessor.ReadString(index, totalByteLength, e);
+                }
+
+                totalByteLength += bytesToRead;
+                offset += bytesToRead;
             }
 
-            return accessor.ReadString(index, length, e);
+            return accessor.ReadString(index, totalByteLength, e);
         }
 
         /// <summary>
-        /// Reads a null-terminated using the given encoding
+        /// Reads a null-terminated string up to the given maximum length in bytes using the given encoding
         /// </summary>
-        /// <param name="offset">Offset of the string</param>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
+        /// <param name="maxLength">Maximum length in bytes to read</param>
+        /// <param name="e">Encoding of the string</param>
+        /// <returns>The string at the given location</returns>
+        public static string ReadNullTerminatedString(this IReadOnlyBinaryDataAccessor accessor, long index, int maxLength, Encoding e)
+        {
+            if (maxLength < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxLength));
+            }
+            if (maxLength == 0 || index >= accessor.Length)
+            {
+                return string.Empty;
+            }
+
+            var nullCharSize = e.GetByteCount("\0");
+            var bytesToRead = (int)Math.Min(maxLength, accessor.Length - index);
+
+            // If no null terminator is found, round down to a multiple of nullCharSize
+            // so multi-byte encodings do not attempt to decode a partial trailing character.
+#if NETSTANDARD2_0
+            var buffer = accessor.ReadArray(index, bytesToRead);
+            var nullIndex = FindNullTerminatorByteLength(buffer, nullCharSize);
+            var byteLength = nullIndex >= 0 ? nullIndex : (bytesToRead / nullCharSize) * nullCharSize;
+            return e.GetString(buffer, 0, byteLength);
+#else
+            var span = accessor.ReadSpan(index, bytesToRead);
+            var nullIndex = FindNullTerminatorByteLength(span, nullCharSize);
+            var byteLength = nullIndex >= 0 ? nullIndex : (bytesToRead / nullCharSize) * nullCharSize;
+            return e.GetString(span.Slice(0, byteLength));
+#endif
+        }
+
+        /// <summary>
+        /// Reads a null-terminated string using the given encoding
+        /// </summary>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
+        /// <param name="e">Encoding of the string</param>
         /// <returns>The string at the given location</returns>
         public static async Task<string> ReadNullTerminatedStringAsync(this IReadOnlyBinaryDataAccessor accessor, long index, Encoding e)
         {
-            // The null character we're looking for
-            var nullCharSequence = e.GetBytes(Convert.ToChar(0x0).ToString());
+            // Determine how many zero bytes represent '\0' in this encoding, and scan in 256-byte chunks
+            // instead of reading one character at a time.
+            var nullCharSize = e.GetByteCount("\0");
+            const int chunkSize = 256;
+            long offset = index;
+            int totalByteLength = 0;
 
-            // Find the length of the string as determined by the location of the null-char sequence
-            int length = 0;
-            while (!(await accessor.ReadArrayAsync(index + length * nullCharSequence.Length, nullCharSequence.Length)).All(x => x == 0))
+            while (offset < accessor.Length)
             {
-                length += 1;
+                // Clamp the chunk to remaining bytes, aligned to whole nullCharSize units so multi-byte
+                // characters are not split across chunk boundaries.
+                int bytesToRead = (int)Math.Min(chunkSize, accessor.Length - offset);
+                if (nullCharSize > 1 && bytesToRead >= nullCharSize)
+                {
+                    bytesToRead -= bytesToRead % nullCharSize;
+                }
+
+                // Read the chunk and search its span for a null terminator.
+                ReadOnlyMemory<byte> memory = await accessor.ReadMemoryAsync(offset, bytesToRead).ConfigureAwait(false);
+                int nullIndex = FindNullTerminatorByteLength(memory.Span, nullCharSize);
+                if (nullIndex >= 0)
+                {
+#if !NETSTANDARD2_0
+                    // Fast path (.NET Standard 2.1+): if the terminator appeared in the first chunk,
+                    // decode directly from its span without issuing a second read.
+                    if (offset == index)
+                    {
+                        return e.GetString(memory.Span.Slice(0, nullIndex));
+                    }
+#endif
+
+                    // Otherwise, read and decode the entire string across all scanned chunks.
+                    totalByteLength += nullIndex;
+                    return await accessor.ReadStringAsync(index, totalByteLength, e).ConfigureAwait(false);
+                }
+
+                // No terminator in this chunk; advance to the next chunk.
+                totalByteLength += bytesToRead;
+                offset += bytesToRead;
             }
 
-            return await accessor.ReadStringAsync(index, length, e);
+            // Reached end of data without a null terminator; decode everything read from index.
+            return await accessor.ReadStringAsync(index, totalByteLength, e).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Reads a null-terminated string up to the given maximum length in bytes using the given encoding
+        /// </summary>
+        /// <param name="accessor">The binary data accessor</param>
+        /// <param name="index">Offset of the string</param>
+        /// <param name="maxLength">Maximum length in bytes to read</param>
+        /// <param name="e">Encoding of the string</param>
+        /// <returns>The string at the given location</returns>
+        public static async Task<string> ReadNullTerminatedStringAsync(this IReadOnlyBinaryDataAccessor accessor, long index, int maxLength, Encoding e)
+        {
+            if (maxLength < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxLength));
+            }
+            if (maxLength == 0 || index >= accessor.Length)
+            {
+                return string.Empty;
+            }
+
+            var nullCharSize = e.GetByteCount("\0");
+            var bytesToRead = (int)Math.Min(maxLength, accessor.Length - index);
+
+            // If no null terminator is found, round down to a multiple of nullCharSize
+            // so multi-byte encodings do not attempt to decode a partial trailing character.
+#if NETSTANDARD2_0
+            var buffer = await accessor.ReadArrayAsync(index, bytesToRead).ConfigureAwait(false);
+            var nullIndex = FindNullTerminatorByteLength(buffer, nullCharSize);
+            var byteLength = nullIndex >= 0 ? nullIndex : (bytesToRead / nullCharSize) * nullCharSize;
+            return e.GetString(buffer, 0, byteLength);
+#else
+            ReadOnlyMemory<byte> memory = await accessor.ReadMemoryAsync(index, bytesToRead).ConfigureAwait(false);
+            var nullIndex = FindNullTerminatorByteLength(memory.Span, nullCharSize);
+            var byteLength = nullIndex >= 0 ? nullIndex : (bytesToRead / nullCharSize) * nullCharSize;
+            return e.GetString(memory.Span.Slice(0, byteLength));
+#endif
+        }
+
+        /// <summary>
+        /// Scans <paramref name="span"/> on <paramref name="nullCharSize"/>-byte boundaries for the first null character
+        /// (a sequence of <paramref name="nullCharSize"/> consecutive zero bytes).
+        /// </summary>
+        /// <param name="span">The byte span to search.</param>
+        /// <param name="nullCharSize">The byte width of a null character in the target encoding (e.g., 1 for ASCII/UTF-8, 2 for UTF-16).</param>
+        /// <returns>The byte offset of the first null character, or -1 if none is found.</returns>
+        private static int FindNullTerminatorByteLength(ReadOnlySpan<byte> span, int nullCharSize)
+        {
+            if (nullCharSize == 1)
+            {
+                return span.IndexOf((byte)0);
+            }
+
+            for (int i = 0; i + nullCharSize <= span.Length; i += nullCharSize)
+            {
+                bool isNull = true;
+                for (int j = 0; j < nullCharSize; j++)
+                {
+                    if (span[i + j] != 0)
+                    {
+                        isNull = false;
+                        break;
+                    }
+                }
+                if (isNull)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>
