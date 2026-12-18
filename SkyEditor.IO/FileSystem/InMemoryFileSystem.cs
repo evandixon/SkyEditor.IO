@@ -162,11 +162,11 @@ namespace SkyEditor.IO.FileSystem
 
         public string[] GetDirectories(string path, bool topDirectoryOnly)
         {
-            var pathLower = FixPath(path.ToLowerInvariant() + "/");
-            var directoriesInPath = Files.Where(x => x.Key.ToLowerInvariant().StartsWith(pathLower) && x.Value == null).Select(x => x.Key).ToArray();
+            var pathLower = FixPath(path).ToLowerInvariant().TrimEnd('/') + "/";
+            var directoriesInPath = Files.Where(x => x.Key.Length > pathLower.Length && x.Key.ToLowerInvariant().StartsWith(pathLower) && x.Value == null).Select(x => x.Key).ToArray();
             if (topDirectoryOnly)
             {
-                var slashCount = path.Count(x => x == '/');
+                var slashCount = pathLower.Count(x => x == '/');
                 directoriesInPath = directoriesInPath.Where(d => d.Count(y => y == '/') == slashCount).ToArray();
             }
             return directoriesInPath;

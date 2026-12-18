@@ -228,5 +228,38 @@ namespace SkyEditor.IO.Tests.FileSystem
             var tempDirectory = provider.GetTempDirectory();
             Assert.True(provider.DirectoryExists(tempDirectory), "Temp directory does not exist");
         }
+
+        [Fact]
+        public void GetDirectories()
+        {
+            var provider = new InMemoryFileSystem();
+            provider.CreateDirectory("/dir1/sub1/leaf");
+            provider.CreateDirectory("/dir1/sub2");
+            provider.CreateDirectory("/dir2");
+
+            var rootTop = provider.GetDirectories("/", true);
+            Assert.Equal(2, rootTop.Length);
+            Assert.Contains(rootTop, x => x == "/dir1");
+            Assert.Contains(rootTop, x => x == "/dir2");
+
+            var rootAll = provider.GetDirectories("/", false);
+            Assert.Equal(5, rootAll.Length);
+            Assert.Contains(rootAll, x => x == "/dir1");
+            Assert.Contains(rootAll, x => x == "/dir1/sub1");
+            Assert.Contains(rootAll, x => x == "/dir1/sub1/leaf");
+            Assert.Contains(rootAll, x => x == "/dir1/sub2");
+            Assert.Contains(rootAll, x => x == "/dir2");
+
+            var dir1Top = provider.GetDirectories("/dir1", true);
+            Assert.Equal(2, dir1Top.Length);
+            Assert.Contains(dir1Top, x => x == "/dir1/sub1");
+            Assert.Contains(dir1Top, x => x == "/dir1/sub2");
+
+            var dir1All = provider.GetDirectories("/dir1/", false);
+            Assert.Equal(3, dir1All.Length);
+            Assert.Contains(dir1All, x => x == "/dir1/sub1");
+            Assert.Contains(dir1All, x => x == "/dir1/sub1/leaf");
+            Assert.Contains(dir1All, x => x == "/dir1/sub2");
+        }
     }
 }
